@@ -14,19 +14,20 @@ import faulthandler, psutil
 
 proc = psutil.Process(os.getpid())
 Result_dir = r"C:\\Document_UMONS\\Thèse-Code\\SI_side_repository"
-Environment_dir = r"C:\\Document_UMONS\\Thèse-Code\\System_Imbalance\\System-Imbalance\\Minute\\Environment_min"
+Environment_dir = r"C:\\Document_UMONS\\Thèse-Code\\System_Imbalance\\System-Imbalance\\Minute\\Environment_min_initial_weekday"
 sys.path.append(Environment_dir)
 faulthandler.enable(open(os.path.join(Result_dir, "crash.log"), "ab"))
 
 # --- IMPORTATION DU PIPELINE PYTORCH (Environnements & Prétraitement) ---
-from Environment_min_initial import Environment, importdata #type:ignore
-from TD3_training import evaluate_agent
+from Environment_min_initial_weekday import Environment_test_1ep, importdata #type:ignore
+from TD3_training_multiday_ep import evaluate_agent
 from TD3_torch import Agent
 
 # %%=============================================================================
 # 1. TARGET DIRECTORIES
 # ==============================================================================
-DOSSIER_RUN = r"C:\Document_UMONS\Thèse-Code\SI_side_repository\Runs\Minute\Initial\Run_TD3_PyTorch_min_20261113_140900_EARLY_STOP_S1_TEST"  #Fichier où est stocké le modèle sauvegardé 
+#DOSSIER_RUN = r"C:\Document_UMONS\Thèse-Code\SI_side_repository\Runs\Minute\Initial_Weekday\multiday_ep\Run_TD3_PyTorch_min_20261125_075412_EARLY_STOP_S1_TEST"  #Fichier où est stocké le modèle sauvegardé 
+DOSSIER_RUN = r"C:\Document_UMONS\Thèse-Code\SI_side_repository\Runs\Minute\Initial_Weekday\dayly_ep\Run_TD3_PyTorch_min_20261127_080128_EARLY_STOP_S1_TEST"
 TXT_PATH = os.path.join(DOSSIER_RUN, "hyperparameters.txt")
 
 # %% =============================================================================
@@ -53,9 +54,9 @@ EP_ratio = 1
 roundtrip_efficiency = 0.9
 battery_replacement_cost = 3e+5 * battery_max_power * EP_ratio
 
-path_training = os.path.normpath('C:/Document_UMONS/Thèse-Code/SI_side_repository/Data/Split_initial/Dataset_Train_2025_2026_Current_SI.csv')
-path_validation = os.path.normpath('C:/Document_UMONS/Thèse-Code/SI_side_repository/Data/Split_initial/Dataset_Val_2025_2026_Current_SI.csv')
-path_test = os.path.normpath('C:/Document_UMONS/Thèse-Code/SI_side_repository/Data/Split_initial/Dataset_Test_2025_2026_Current_SI.csv')
+path_training = os.path.normpath('C:/Document_UMONS/Thèse-Code/SI_side_repository/Data/Split_Train_Val_Month_Test_End/Dataset_Train_2025_2026_Current_SI.csv')
+path_validation = os.path.normpath('C:/Document_UMONS/Thèse-Code/SI_side_repository/Data/Split_Train_Val_Month_Test_End/Dataset_Val_2025_2026_Current_SI.csv')
+path_test = os.path.normpath('C:/Document_UMONS/Thèse-Code/SI_side_repository/Data/Split_Train_Val_Month_Test_End/Dataset_Test_2025_2026_Current_SI.csv')
 path_merit_order = os.path.normpath('C:/Document_UMONS/Thèse-Code/SI_side_repository/Data/merit_parsed.pkl')
 
 # %% =============================================================================
@@ -68,13 +69,13 @@ df_train,  _, df_test, merit_order_dict, mean,std= importdata(path_training, pat
 # 5. ENVIRONMENT CREATION AND PYTORCH AGENT INSTANCIATION
 # =============================================================================
 print("\nCreating Evaluation environment...")
-env_eval = Environment(
+env_eval = Environment_test_1ep(
                         df_test,mean,std, merit_order_dict, battery_max_power,
                         1, nb_quarters_per_episode, EP_ratio, roundtrip_efficiency,
                         battery_replacement_cost,penalty=0
                         )
 
-input_dims = (89,)
+input_dims = (92,)
 n_actions = 1
 
 # Instanciation et chargement des poids du modèle sauvegardé
@@ -184,20 +185,22 @@ agent.actor.eval()
 # 7. FULL DATASET GLOBAL EVALUATION (SYNCHRONIZED MIDNIGHT ANCHOR)
 # =============================================================================
 
-num_episodes = env_eval.n_days
+num_episodes = 1
 
 episode_profit_list=[]
 
-average_return,episode_profit_list,state_reward_action = evaluate_agent(env_eval,agent)
-total_profit = average_return * num_episodes
+average_return,episode_profit_list,state_reward_action = evaluate_agent(env_eval,agent,num_episodes)
+total_profit = sum(episode_profit_list)
 
+print(f"Total Cumulative Profit: {total_profit:,.2f} €\n")
+print(f"Daily Average: {average_return:,.2f} € / day\n")
 
 #%% Stockage des résultats dans un fichier texte
 
 chemin_resultats = os.path.join(DOSSIER_RUN, "Test_Evaluation_Results.txt")
 with open(chemin_resultats, "w", encoding="utf-8") as f:
     f.write("="*50 + "\n")
-    f.write(f"Number of tested days: {num_episodes} days\n")
+    f.write(f"Number of tested days: {env_eval.n_days} days\n")
     f.write(f"Total Cumulative Profit: {total_profit:,.2f} €\n")
     f.write(f"Daily Average: {average_return:,.2f} € / day\n")
     f.write("="*50 + "\n")
@@ -206,10 +209,11 @@ def day_slice(env, k):
     s = int(env._day_starts[k])
     return slice(s, s + 1440)
 
+
 #%% Graphique Profit/jour
 fig_f, ax_f = plt.subplots(figsize=(12, 6))
-ax_f.plot(range(num_episodes), episode_profit_list, color='darkorange', linewidth=2.5)
-ax_f.fill_between(range(num_episodes), episode_profit_list, color='navajowhite', alpha=0.3)
+ax_f.plot(range(env_eval.n_days), episode_profit_list, color='darkorange', linewidth=2.5)
+ax_f.fill_between(range(env_eval.n_days), episode_profit_list, color='navajowhite', alpha=0.3)
 ax_f.set_title("Average Financial Performance per day on Dataset (TD3)", fontsize=14, fontweight='bold')
 ax_f.set_xlabel("Days"); ax_f.set_ylabel("Profit/day (€)"); ax_f.grid(True, linestyle='--', alpha=0.7)
 plt.tight_layout()
@@ -235,140 +239,164 @@ plt.tight_layout()
 plt.show()
 fig_f.savefig(os.path.join(DOSSIER_RUN, "Global_Results.png"), dpi=300)
 plt.close(fig_f) 
-# %% Graphique SI/Action
+# # %% Graphique SI/Action
 
-# x_axis = np.arange(3*1440)
-# si_data = df_test['system imbalance'].to_numpy(dtype=np.float64)
-# si_plot = np.concatenate ([si_data[28*1440:29*1440], si_data[41*1440:42*1440], si_data[75*1440:76*1440]])  
+# # x_axis = np.arange(3*1440)
+# # si_data = df_test['system imbalance'].to_numpy(dtype=np.float64)
+# # si_plot = np.concatenate ([si_data[28*1440:29*1440], si_data[41*1440:42*1440], si_data[75*1440:76*1440]])  
+# # action_data = [item[2] for item in state_reward_action]
+# # action_plot = np.concatenate ([action_data[28*1440:29*1440], action_data[41*1440:42*1440], action_data[75*1440:76*1440]]).flatten()
+
+# x_axis = np.arange(1440)
+# si_plot = df_test['system imbalance'].to_numpy(dtype=np.float64)[day_slice(env_eval, 28)]
 # action_data = [item[2] for item in state_reward_action]
-# action_plot = np.concatenate ([action_data[28*1440:29*1440], action_data[41*1440:42*1440], action_data[75*1440:76*1440]]).flatten()
+# action_plot = np.concatenate ([action_data[28*1440:29*1440]]).flatten()
 
-x_axis = np.arange(1440)
-si_plot = df_test['system imbalance'].to_numpy(dtype=np.float64)[day_slice(env_eval, 28)]
-action_data = [item[2] for item in state_reward_action]
-action_plot = np.concatenate ([action_data[28*1440:29*1440]]).flatten()
+# fig, ax_si = plt.subplots(figsize=(12, 4.5))
+# ax_si.plot(x_axis, si_plot, color='blue', linewidth=1.5, label='SI (MW)')
+# ax_si.set_ylabel("SI [MW]", color='blue', fontweight='bold')
+# ax_si.tick_params(axis='y', labelcolor='blue')
+# max_si = max(abs(si_plot.min()), abs(si_plot.max()))
+# marge = max_si * 0.1
+# ax_si.set_ylim(-(max_si + marge), max_si + marge)
+# ax_si.axhline(0, color='black', linewidth=0.8, linestyle='-', alpha=0.7)  # Ligne zéro
 
-fig, ax_si = plt.subplots(figsize=(12, 4.5))
-ax_si.plot(x_axis, si_plot, color='blue', linewidth=1.5, label='SI (MW)')
-ax_si.set_ylabel("SI [MW]", color='blue', fontweight='bold')
-ax_si.tick_params(axis='y', labelcolor='blue')
-max_si = max(abs(si_plot.min()), abs(si_plot.max()))
-marge = max_si * 0.1
-ax_si.set_ylim(-(max_si + marge), max_si + marge)
-ax_si.axhline(0, color='black', linewidth=0.8, linestyle='-', alpha=0.7)  # Ligne zéro
+# ax_action = ax_si.twinx()
+# bar_colors = ['green' if a >= 0 else 'gray' for a in action_plot]
 
-ax_action = ax_si.twinx()
-bar_colors = ['green' if a >= 0 else 'gray' for a in action_plot]
+# ax_action.bar(x_axis, action_plot, width=0.15, color=bar_colors, alpha=0.4, label='Agent Action')
+# ax_action.set_ylabel("Action [-1, 1]", color='green', fontweight='bold')
+# ax_action.tick_params(axis='y', labelcolor='green')
+# ax_action.set_ylim(-1.1, 1.1)  # Fixer les limites de l'action
 
-ax_action.bar(x_axis, action_plot, width=0.15, color=bar_colors, alpha=0.4, label='Agent Action')
-ax_action.set_ylabel("Action [-1, 1]", color='green', fontweight='bold')
-ax_action.tick_params(axis='y', labelcolor='green')
-ax_action.set_ylim(-1.1, 1.1)  # Fixer les limites de l'action
+# plt.title("SI - Action on Dataset (TD3) ", fontsize=14, fontweight='bold', pad=12)
+# ax_si.set_xlabel("Steps")
+# ax_si.grid(True, linestyle='--', alpha=0.4)
 
-plt.title("SI - Action on Dataset (TD3) ", fontsize=14, fontweight='bold', pad=12)
-ax_si.set_xlabel("Steps")
-ax_si.grid(True, linestyle='--', alpha=0.4)
+# plt.tight_layout()
 
-plt.tight_layout()
-
-plt.savefig(os.path.join(DOSSIER_RUN, "SI - Action on Dataset (TD3) .png"), dpi=300)
-plt.show()
+# plt.savefig(os.path.join(DOSSIER_RUN, "SI - Action on Dataset (TD3) .png"), dpi=300)
+# plt.show()
 
 #%% Graphique SoC 
 
 SoC_data = [item[0][0] for item in state_reward_action]
-SoC_plot = np.concatenate ([SoC_data[28*1440:29*1440], SoC_data[41*1440:42*1440], SoC_data[75*1440:76*1440]]).flatten()
+SoC_plot = (SoC_data)
 
 fig_f, ax_f = plt.subplots(figsize=(12, 6))
 ax_f.plot(range(len(SoC_plot)), SoC_plot, color='crimson', linewidth=2.5)
 ax_f.fill_between(range(len(SoC_plot)), SoC_plot, color='lightcoral', alpha=0.3)
-ax_f.set_title("State of Charge (TD3) (3 days)", fontsize=14, fontweight='bold')
+ax_f.set_title("State of Charge (TD3) ", fontsize=14, fontweight='bold')
 ax_f.set_xlabel("Steps"); ax_f.set_ylabel("SoC"); ax_f.grid(True, linestyle='--', alpha=0.7)
 plt.tight_layout()
 plt.show()
-fig_f.savefig(os.path.join(DOSSIER_RUN, "State of Charge (TD3) (3 days).png"), dpi=300)
+fig_f.savefig(os.path.join(DOSSIER_RUN, "State of Charge (TD3) .png"), dpi=300)
 plt.close(fig_f) 
 
-# %% Graphiqe SoC/Action
-
-# x_axis = np.arange(3*1440)
-# si_data = df_test['system imbalance'].to_numpy(dtype=np.float64)
-# si_plot = np.concatenate ([si_data[28*1440:29*1440], si_data[41*1440:42*1440], si_data[75*1440:76*1440]])  
-# action_data = [item[2] for item in state_reward_action]
-# action_plot = np.concatenate ([action_data[28*1440:29*1440], action_data[41*1440:42*1440], action_data[75*1440:76*1440]]).flatten()
-
-x_axis = np.arange(1440)
+#%% Graphique SoC 
 SoC_data = [item[0][0] for item in state_reward_action]
-SoC_plot = SoC_data[28*1440:29*1440]
-action_data = [item[2] for item in state_reward_action]
-action_plot = np.concatenate ([action_data[28*1440:29*1440]]).flatten()
+last_soc= []
+for i in range (env_eval.n_days):
+    SoC_plot=SoC_data[i*1440:(i+1)*1440]
 
-fig, ax_si = plt.subplots(figsize=(12, 4.5))
-ax_si.plot(x_axis, SoC_plot, color='red', linewidth=1.5, label='SoC')
-ax_si.set_ylabel("SoC", color='red', fontweight='bold')
-ax_si.tick_params(axis='y', labelcolor='red')
-ax_si.set_ylim(-1.1, 1.1)
-ax_si.axhline(0, color='black', linewidth=0.8, linestyle='-', alpha=0.7)  # Ligne zéro
+    fig_f, ax_f = plt.subplots(figsize=(12, 6))
+    ax_f.plot(range(len(SoC_plot)), SoC_plot, color='crimson', linewidth=2.5)
+    ax_f.fill_between(range(len(SoC_plot)), SoC_plot, color='lightcoral', alpha=0.3)
+    ax_f.set_title("State of Charge (TD3) ", fontsize=14, fontweight='bold')
+    ax_f.set_xlabel("Steps"); ax_f.set_ylabel("SoC"); ax_f.grid(True, linestyle='--', alpha=0.7)
+    plt.tight_layout()
+    # plt.show()
+    a = os.path.join(DOSSIER_RUN, "SoC_plot")
+    os.makedirs(a, exist_ok=True)
+    fig_f.savefig(os.path.join(a, f"State of Charge (TD3) (day {i+1}).png"), dpi=300)
+    plt.close(fig_f) 
+    last_soc.append(SoC_plot[-1])
+print (f"Daily Mean of the last SoC value : ",float(np.mean(last_soc)))
 
-ax_action = ax_si.twinx()
-bar_colors = ['green' if a >= 0 else 'gray' for a in action_plot]
 
-ax_action.bar(x_axis, action_plot, width=0.15, color=bar_colors, alpha=0.4, label='Agent Action')
-ax_action.set_ylabel("Action [-1, 1]", color='green', fontweight='bold')
-ax_action.tick_params(axis='y', labelcolor='green')
-ax_action.set_ylim(-1.1, 1.1)  # Fixer les limites de l'action
 
-plt.title("SoC - Action on Dataset (TD3) ", fontsize=14, fontweight='bold', pad=12)
-ax_si.set_xlabel("Steps")
-ax_si.grid(True, linestyle='--', alpha=0.4)
+# # %% Graphiqe SoC/Action
 
-plt.tight_layout()
+# # x_axis = np.arange(3*1440)
+# # si_data = df_test['system imbalance'].to_numpy(dtype=np.float64)
+# # si_plot = np.concatenate ([si_data[28*1440:29*1440], si_data[41*1440:42*1440], si_data[75*1440:76*1440]])  
+# # action_data = [item[2] for item in state_reward_action]
+# # action_plot = np.concatenate ([action_data[28*1440:29*1440], action_data[41*1440:42*1440], action_data[75*1440:76*1440]]).flatten()
 
-plt.savefig(os.path.join(DOSSIER_RUN, "SoC - Action on Dataset (TD3) .png"), dpi=300)
-plt.show()
-
-# %% Graphique SI/Action
-
-# x_axis = np.arange(3*1440)
-# si_data = df_test['system imbalance'].to_numpy(dtype=np.float64)
-# si_plot = np.concatenate ([si_data[28*1440:29*1440], si_data[41*1440:42*1440], si_data[75*1440:76*1440]])  
+# x_axis = np.arange(1440)
+# SoC_data = [item[0][0] for item in state_reward_action]
+# SoC_plot = SoC_data[28*1440:29*1440]
 # action_data = [item[2] for item in state_reward_action]
-# action_plot = np.concatenate ([action_data[28*1440:29*1440], action_data[41*1440:42*1440], action_data[75*1440:76*1440]]).flatten()
+# action_plot = np.concatenate ([action_data[28*1440:29*1440]]).flatten()
 
-x_axis = np.arange(1440)
-si_plot = df_test['system imbalance'].to_numpy(dtype=np.float64)[day_slice(env_eval, 28)]
-SoC_data = [item[0][0] for item in state_reward_action]
-SoC_plot = SoC_data[28*1440:29*1440]
+# fig, ax_si = plt.subplots(figsize=(12, 4.5))
+# ax_si.plot(x_axis, SoC_plot, color='red', linewidth=1.5, label='SoC')
+# ax_si.set_ylabel("SoC", color='red', fontweight='bold')
+# ax_si.tick_params(axis='y', labelcolor='red')
+# ax_si.set_ylim(-1.1, 1.1)
+# ax_si.axhline(0, color='black', linewidth=0.8, linestyle='-', alpha=0.7)  # Ligne zéro
 
-fig, ax_si = plt.subplots(figsize=(12, 4.5))
-ax_si.plot(x_axis, si_plot, color='blue', linewidth=1.5, label='SI (MW)')
-ax_si.set_ylabel("SI [MW]", color='blue', fontweight='bold')
-ax_si.tick_params(axis='y', labelcolor='blue')
-max_si = max(abs(si_plot.min()), abs(si_plot.max()))
-marge = max_si * 0.1
-ax_si.set_ylim(-(max_si + marge), max_si + marge)
-ax_si.axhline(0, color='black', linewidth=0.8, linestyle='-', alpha=0.7)  # Ligne zéro
+# ax_action = ax_si.twinx()
+# bar_colors = ['green' if a >= 0 else 'gray' for a in action_plot]
 
-ax_action = ax_si.twinx()
-bar_colors = ['crimson' if a >= 0 else 'gray' for a in SoC_plot]
+# ax_action.bar(x_axis, action_plot, width=0.15, color=bar_colors, alpha=0.4, label='Agent Action')
+# ax_action.set_ylabel("Action [-1, 1]", color='green', fontweight='bold')
+# ax_action.tick_params(axis='y', labelcolor='green')
+# ax_action.set_ylim(-1.1, 1.1)  # Fixer les limites de l'action
 
-ax_action.bar(x_axis, SoC_plot, width=0.15, color=bar_colors, alpha=0.4, label='SoC')
-ax_action.set_ylabel("SoC [0, 1]", color='crimson', fontweight='bold')
-ax_action.tick_params(axis='y', labelcolor='crimson')
-ax_action.set_ylim(-1.1, 1.1)  # Fixer les limites de l'action
+# plt.title("SoC - Action on Dataset (TD3) ", fontsize=14, fontweight='bold', pad=12)
+# ax_si.set_xlabel("Steps")
+# ax_si.grid(True, linestyle='--', alpha=0.4)
 
-plt.title("SI - SoC on Dataset (TD3) ", fontsize=14, fontweight='bold', pad=12)
-ax_si.set_xlabel("Steps")
-ax_si.grid(True, linestyle='--', alpha=0.4)
+# plt.tight_layout()
 
-plt.tight_layout()
+# plt.savefig(os.path.join(DOSSIER_RUN, "SoC - Action on Dataset (TD3) .png"), dpi=300)
+# plt.show()
 
-plt.savefig(os.path.join(DOSSIER_RUN, "SI - SoC on Dataset (TD3) .png"), dpi=300)
-plt.show()
+# # %% Graphique SI/Action
+
+# # x_axis = np.arange(3*1440)
+# # si_data = df_test['system imbalance'].to_numpy(dtype=np.float64)
+# # si_plot = np.concatenate ([si_data[28*1440:29*1440], si_data[41*1440:42*1440], si_data[75*1440:76*1440]])  
+# # action_data = [item[2] for item in state_reward_action]
+# # action_plot = np.concatenate ([action_data[28*1440:29*1440], action_data[41*1440:42*1440], action_data[75*1440:76*1440]]).flatten()
+
+# x_axis = np.arange(1440)
+# si_plot = df_test['system imbalance'].to_numpy(dtype=np.float64)[day_slice(env_eval, 28)]
+# SoC_data = [item[0][0] for item in state_reward_action]
+# SoC_plot = SoC_data[28*1440:29*1440]
+
+# fig, ax_si = plt.subplots(figsize=(12, 4.5))
+# ax_si.plot(x_axis, si_plot, color='blue', linewidth=1.5, label='SI (MW)')
+# ax_si.set_ylabel("SI [MW]", color='blue', fontweight='bold')
+# ax_si.tick_params(axis='y', labelcolor='blue')
+# max_si = max(abs(si_plot.min()), abs(si_plot.max()))
+# marge = max_si * 0.1
+# ax_si.set_ylim(-(max_si + marge), max_si + marge)
+# ax_si.axhline(0, color='black', linewidth=0.8, linestyle='-', alpha=0.7)  # Ligne zéro
+
+# ax_action = ax_si.twinx()
+# bar_colors = ['crimson' if a >= 0 else 'gray' for a in SoC_plot]
+
+# ax_action.bar(x_axis, SoC_plot, width=0.15, color=bar_colors, alpha=0.4, label='SoC')
+# ax_action.set_ylabel("SoC [0, 1]", color='crimson', fontweight='bold')
+# ax_action.tick_params(axis='y', labelcolor='crimson')
+# ax_action.set_ylim(-1.1, 1.1)  # Fixer les limites de l'action
+
+# plt.title("SI - SoC on Dataset (TD3) ", fontsize=14, fontweight='bold', pad=12)
+# ax_si.set_xlabel("Steps")
+# ax_si.grid(True, linestyle='--', alpha=0.4)
+
+# plt.tight_layout()
+
+# plt.savefig(os.path.join(DOSSIER_RUN, "SI - SoC on Dataset (TD3) .png"), dpi=300)
+# plt.show()
 
 #%% Graphique Price 
 
 Price_data = env_eval.qh_prices
+print(f"Mean Price : ", float(np.mean(Price_data))," €/MWh")
+print(f"Mean Absolute Price : ", float(np.mean(np.abs(Price_data)))," €/MWh")
 # Price_plot = np.concatenate ([Price_data[28*96:29*96], Price_data[41*96:42*96], Price_data[75*96:76*96]]).flatten()
 # Price_plot= Price_data[75*96:76*96]
 Price_plot=Price_data
@@ -384,126 +412,126 @@ fig_f.savefig(os.path.join(DOSSIER_RUN, "Price quarter hour (TD3) .png"), dpi=30
 plt.close(fig_f) 
 
 
-#%% Graphique SI/Price
+# #%% Graphique SI/Price
 
 
-# x_axis = np.arange(3*1440)
-# si_data = df_test['system imbalance'].to_numpy(dtype=np.float64)
-# si_plot = np.concatenate ([si_data[28*1440:29*1440], si_data[41*1440:42*1440], si_data[75*1440:76*1440]])  
-# action_data = [item[2] for item in state_reward_action]
-# action_plot = np.concatenate ([action_data[28*1440:29*1440], action_data[41*1440:42*1440], action_data[75*1440:76*1440]]).flatten()
+# # x_axis = np.arange(3*1440)
+# # si_data = df_test['system imbalance'].to_numpy(dtype=np.float64)
+# # si_plot = np.concatenate ([si_data[28*1440:29*1440], si_data[41*1440:42*1440], si_data[75*1440:76*1440]])  
+# # action_data = [item[2] for item in state_reward_action]
+# # action_plot = np.concatenate ([action_data[28*1440:29*1440], action_data[41*1440:42*1440], action_data[75*1440:76*1440]]).flatten()
 
-x_axis = np.arange(1440)
-# si_data = df_test['system imbalance'].to_numpy(dtype=np.float64)
-# si_plot = np.concatenate ([si_data[75*1440:76*1440]])
-si_plot = df_test['system imbalance'].to_numpy(dtype=np.float64)[day_slice(env_eval, 75)]
-Price_data = env_eval.qh_prices
-Price_plot_1= Price_data[75*96:76*96]
-Price_plot = []
-for i in range (len(Price_plot_1)):
-    for _ in range (15): 
-        Price_plot.append(Price_plot_1[i])
-
-
-fig, ax_si = plt.subplots(figsize=(12, 4.5))
-ax_si.plot(x_axis, si_plot, color='blue', linewidth=1.5, label='SI (MW)')
-ax_si.set_ylabel("SI [MW]", color='blue', fontweight='bold')
-ax_si.tick_params(axis='y', labelcolor='blue')
-max_si = max(abs(si_plot.min()), abs(si_plot.max()))
-marge = max_si * 0.1
-ax_si.set_ylim(-(max_si + marge), max_si + marge)
-ax_si.axhline(0, color='black', linewidth=0.8, linestyle='-', alpha=0.7)  # Ligne zéro
-
-ax_action = ax_si.twinx()
-max_price = max(abs(min(Price_plot)), abs(max(Price_plot)))
-marge_price = max_price * 0.1 if max_price > 0 else 1.0
-
-ax_action.plot(x_axis, Price_plot, color='gold', alpha=0.4, label='Price')
-ax_action.set_ylabel("Price (€/MWh)", color='gold', fontweight='bold')
-ax_action.tick_params(axis='y', labelcolor='gold')
-ax_action.set_ylim(-(max_price + marge_price), max_price + marge_price)
-
-plt.title("SI - Price on Dataset (TD3) ", fontsize=14, fontweight='bold', pad=12)
-ax_si.set_xlabel("Steps")
-ax_si.grid(True, linestyle='--', alpha=0.4)
-
-plt.tight_layout()
-
-plt.savefig(os.path.join(DOSSIER_RUN, "SI - Price on Dataset (TD3) .png"), dpi=300)
-plt.show()
-
-#%% Graphique NRV_New
-
-NRV_new_plot = df_test['nrv_new'].to_numpy(dtype=np.float64)[day_slice(env_eval, 28)]
-
-fig_f, ax_f = plt.subplots(figsize=(12, 6))
-ax_f.plot(range(len(NRV_new_plot)), NRV_new_plot, color='purple', linewidth=2.5)
-ax_f.fill_between(range(len(NRV_new_plot)), NRV_new_plot, color='plum', alpha=0.3)
-ax_f.set_title("NRV new (TD3)(1 jour) ", fontsize=14, fontweight='bold')
-ax_f.set_xlabel("Steps hour"); ax_f.set_ylabel("NRV"); ax_f.grid(True, linestyle='--', alpha=0.7)
-plt.tight_layout()
-plt.show()
-fig_f.savefig(os.path.join(DOSSIER_RUN, "NRV new (TD3)(1 jour) .png"), dpi=300)
-plt.close(fig_f) 
-
-#%% Graphique NRV_New/Price
+# x_axis = np.arange(1440)
+# # si_data = df_test['system imbalance'].to_numpy(dtype=np.float64)
+# # si_plot = np.concatenate ([si_data[75*1440:76*1440]])
+# si_plot = df_test['system imbalance'].to_numpy(dtype=np.float64)[day_slice(env_eval, 75)]
+# Price_data = env_eval.qh_prices
+# Price_plot_1= Price_data[75*96:76*96]
+# Price_plot = []
+# for i in range (len(Price_plot_1)):
+#     for _ in range (15): 
+#         Price_plot.append(Price_plot_1[i])
 
 
-# x_axis = np.arange(3*1440)
-# si_data = df_test['system imbalance'].to_numpy(dtype=np.float64)
-# si_plot = np.concatenate ([si_data[28*1440:29*1440], si_data[41*1440:42*1440], si_data[75*1440:76*1440]])  
-# action_data = [item[2] for item in state_reward_action]
-# action_plot = np.concatenate ([action_data[28*1440:29*1440], action_data[41*1440:42*1440], action_data[75*1440:76*1440]]).flatten()
+# fig, ax_si = plt.subplots(figsize=(12, 4.5))
+# ax_si.plot(x_axis, si_plot, color='blue', linewidth=1.5, label='SI (MW)')
+# ax_si.set_ylabel("SI [MW]", color='blue', fontweight='bold')
+# ax_si.tick_params(axis='y', labelcolor='blue')
+# max_si = max(abs(si_plot.min()), abs(si_plot.max()))
+# marge = max_si * 0.1
+# ax_si.set_ylim(-(max_si + marge), max_si + marge)
+# ax_si.axhline(0, color='black', linewidth=0.8, linestyle='-', alpha=0.7)  # Ligne zéro
 
-x_axis = np.arange(1440)
-# NRV_new_data = df_test['nrv_new'].to_numpy(dtype=np.float64)
-NRV_new_plot = df_test['nrv_new'].to_numpy(dtype=np.float64)[day_slice(env_eval, 75)]
-# NRV_new_plot = np.concatenate ([NRV_new_data[75*1440:76*1440]])
-Price_data = env_eval.qh_prices
-Price_plot_1= Price_data[75*96:76*96]
-Price_plot = []
-for i in range (len(Price_plot_1)):
-    for _ in range (15): 
-        Price_plot.append(Price_plot_1[i])
+# ax_action = ax_si.twinx()
+# max_price = max(abs(min(Price_plot)), abs(max(Price_plot)))
+# marge_price = max_price * 0.1 if max_price > 0 else 1.0
+
+# ax_action.plot(x_axis, Price_plot, color='gold', alpha=0.4, label='Price')
+# ax_action.set_ylabel("Price (€/MWh)", color='gold', fontweight='bold')
+# ax_action.tick_params(axis='y', labelcolor='gold')
+# ax_action.set_ylim(-(max_price + marge_price), max_price + marge_price)
+
+# plt.title("SI - Price on Dataset (TD3) ", fontsize=14, fontweight='bold', pad=12)
+# ax_si.set_xlabel("Steps")
+# ax_si.grid(True, linestyle='--', alpha=0.4)
+
+# plt.tight_layout()
+
+# plt.savefig(os.path.join(DOSSIER_RUN, "SI - Price on Dataset (TD3) .png"), dpi=300)
+# plt.show()
+
+# #%% Graphique NRV_New
+
+# NRV_new_plot = df_test['nrv_new'].to_numpy(dtype=np.float64)[day_slice(env_eval, 28)]
+
+# fig_f, ax_f = plt.subplots(figsize=(12, 6))
+# ax_f.plot(range(len(NRV_new_plot)), NRV_new_plot, color='purple', linewidth=2.5)
+# ax_f.fill_between(range(len(NRV_new_plot)), NRV_new_plot, color='plum', alpha=0.3)
+# ax_f.set_title("NRV new (TD3)(1 jour) ", fontsize=14, fontweight='bold')
+# ax_f.set_xlabel("Steps hour"); ax_f.set_ylabel("NRV"); ax_f.grid(True, linestyle='--', alpha=0.7)
+# plt.tight_layout()
+# plt.show()
+# fig_f.savefig(os.path.join(DOSSIER_RUN, "NRV new (TD3)(1 jour) .png"), dpi=300)
+# plt.close(fig_f) 
+
+# #%% Graphique NRV_New/Price
 
 
-fig, ax_si = plt.subplots(figsize=(12, 4.5))
-ax_si.plot(x_axis, NRV_new_plot, color='purple', linewidth=1.5, label='NRV')
-ax_si.set_ylabel("NRV", color='purple', fontweight='bold')
-ax_si.tick_params(axis='y', labelcolor='purple')
-max_si = max(abs(NRV_new_plot.min()), abs(NRV_new_plot.max()))
-marge = max_si * 0.1
-ax_si.set_ylim(-(max_si + marge), max_si + marge)
-ax_si.axhline(0, color='black', linewidth=0.8, linestyle='-', alpha=0.7)  # Ligne zéro
+# # x_axis = np.arange(3*1440)
+# # si_data = df_test['system imbalance'].to_numpy(dtype=np.float64)
+# # si_plot = np.concatenate ([si_data[28*1440:29*1440], si_data[41*1440:42*1440], si_data[75*1440:76*1440]])  
+# # action_data = [item[2] for item in state_reward_action]
+# # action_plot = np.concatenate ([action_data[28*1440:29*1440], action_data[41*1440:42*1440], action_data[75*1440:76*1440]]).flatten()
 
-ax_action = ax_si.twinx()
-max_price = max(abs(min(Price_plot)), abs(max(Price_plot)))
-marge_price = max_price * 0.1 if max_price > 0 else 1.0
+# x_axis = np.arange(1440)
+# # NRV_new_data = df_test['nrv_new'].to_numpy(dtype=np.float64)
+# NRV_new_plot = df_test['nrv_new'].to_numpy(dtype=np.float64)[day_slice(env_eval, 75)]
+# # NRV_new_plot = np.concatenate ([NRV_new_data[75*1440:76*1440]])
+# Price_data = env_eval.qh_prices
+# Price_plot_1= Price_data[75*96:76*96]
+# Price_plot = []
+# for i in range (len(Price_plot_1)):
+#     for _ in range (15): 
+#         Price_plot.append(Price_plot_1[i])
 
-ax_action.plot(x_axis, Price_plot, color='gold', alpha=0.4, label='Price')
-ax_action.set_ylabel("Price (€/MWh)", color='gold', fontweight='bold')
-ax_action.tick_params(axis='y', labelcolor='gold')
-ax_action.set_ylim(-(max_price + marge_price), max_price + marge_price)
 
-plt.title("NRV New - Price on Dataset (TD3) ", fontsize=14, fontweight='bold', pad=12)
-ax_si.set_xlabel("Steps")
-ax_si.grid(True, linestyle='--', alpha=0.4)
+# fig, ax_si = plt.subplots(figsize=(12, 4.5))
+# ax_si.plot(x_axis, NRV_new_plot, color='purple', linewidth=1.5, label='NRV')
+# ax_si.set_ylabel("NRV", color='purple', fontweight='bold')
+# ax_si.tick_params(axis='y', labelcolor='purple')
+# max_si = max(abs(NRV_new_plot.min()), abs(NRV_new_plot.max()))
+# marge = max_si * 0.1
+# ax_si.set_ylim(-(max_si + marge), max_si + marge)
+# ax_si.axhline(0, color='black', linewidth=0.8, linestyle='-', alpha=0.7)  # Ligne zéro
 
-plt.tight_layout()
+# ax_action = ax_si.twinx()
+# max_price = max(abs(min(Price_plot)), abs(max(Price_plot)))
+# marge_price = max_price * 0.1 if max_price > 0 else 1.0
 
-plt.savefig(os.path.join(DOSSIER_RUN, "NRV New - Price on Dataset (TD3) .png"), dpi=300)
-plt.show()
+# ax_action.plot(x_axis, Price_plot, color='gold', alpha=0.4, label='Price')
+# ax_action.set_ylabel("Price (€/MWh)", color='gold', fontweight='bold')
+# ax_action.tick_params(axis='y', labelcolor='gold')
+# ax_action.set_ylim(-(max_price + marge_price), max_price + marge_price)
 
-#%% 
+# plt.title("NRV New - Price on Dataset (TD3) ", fontsize=14, fontweight='bold', pad=12)
+# ax_si.set_xlabel("Steps")
+# ax_si.grid(True, linestyle='--', alpha=0.4)
 
-NRV_new_plot = df_test['nrv_new'].to_numpy(dtype=np.float64)
+# plt.tight_layout()
 
-fig_f, ax_f = plt.subplots(figsize=(12, 6))
-ax_f.plot(range(len(NRV_new_plot)), NRV_new_plot, color='purple', linewidth=2.5)
-ax_f.fill_between(range(len(NRV_new_plot)), NRV_new_plot, color='plum', alpha=0.3)
-ax_f.set_title("NRV new (TD3) ", fontsize=14, fontweight='bold')
-ax_f.set_xlabel("Steps hour"); ax_f.set_ylabel("NRV"); ax_f.grid(True, linestyle='--', alpha=0.7)
-plt.tight_layout()
-plt.show()
-fig_f.savefig(os.path.join(DOSSIER_RUN, "NRV new (TD3) .png"), dpi=300)
-plt.close(fig_f) 
+# plt.savefig(os.path.join(DOSSIER_RUN, "NRV New - Price on Dataset (TD3) .png"), dpi=300)
+# plt.show()
+
+# #%% 
+
+# NRV_new_plot = df_test['nrv_new'].to_numpy(dtype=np.float64)
+
+# fig_f, ax_f = plt.subplots(figsize=(12, 6))
+# ax_f.plot(range(len(NRV_new_plot)), NRV_new_plot, color='purple', linewidth=2.5)
+# ax_f.fill_between(range(len(NRV_new_plot)), NRV_new_plot, color='plum', alpha=0.3)
+# ax_f.set_title("NRV new (TD3) ", fontsize=14, fontweight='bold')
+# ax_f.set_xlabel("Steps hour"); ax_f.set_ylabel("NRV"); ax_f.grid(True, linestyle='--', alpha=0.7)
+# plt.tight_layout()
+# plt.show()
+# fig_f.savefig(os.path.join(DOSSIER_RUN, "NRV new (TD3) .png"), dpi=300)
+# plt.close(fig_f) 

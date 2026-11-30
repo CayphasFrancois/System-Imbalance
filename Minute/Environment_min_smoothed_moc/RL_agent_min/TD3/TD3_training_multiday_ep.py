@@ -12,23 +12,24 @@ import faulthandler, psutil
 
 proc = psutil.Process(os.getpid())
 Result_dir = r"C:\\Document_UMONS\\Thèse-Code\\SI_side_repository"
-Environment_dir = r"C:\\Document_UMONS\\Thèse-Code\\System_Imbalance\\System-Imbalance\\Environment_min"
+Environment_dir = r"C:\\Document_UMONS\\Thèse-Code\\System_Imbalance\\System-Imbalance\\Minute\\Environment_min_initial_weekday"
 sys.path.append(Result_dir)
 sys.path.append(Environment_dir)
 faulthandler.enable(open(os.path.join(Result_dir, "crash.log"), "ab"))
 
 # --- IMPORTATION DU PIPELINE PYTORCH (Environnements & Prétraitement) ---
-from Environment_min_initial import Environment, importdata, collect_data #type:ignore
+from Environment_min_initial_weekday import Environment_train_val_multidays_ep, importdata, collect_data #type:ignore
 from TD3_torch import Agent, set_seed
-Environment_type = "Initial"
+Environment_type = "Initial_Weekday"
 
 
 # %% ------- Synchronized Manual Evaluation Loop Interface (PyTorch) -------
 def evaluate_agent(env,agent,num_episodes=None):
     env._episode = 0                      
-    num_episodes = env.n_days if num_episodes is None else num_episodes
+    num_episodes = env.n_episodes if num_episodes is None else num_episodes
     agent.actor.eval()
     total = 0.0
+    steps=0
     ep_profit_list = []
     state_reward_action_list = []
     for _ in range(num_episodes):
@@ -40,14 +41,18 @@ def evaluate_agent(env,agent,num_episodes=None):
                                 .to(agent.actor.device)).cpu().numpy()[0]
                 state_pre=state.copy()
             state, r, action, done = env.step(a)
-            state_reward_action_list.append((state_pre,r,a,action))
+            state_reward_action_list.append((state,r,a,action))
             ep_profit += r
-
-        total += ep_profit
-        ep_profit_list.append(ep_profit)
+            steps+=1
+            if steps == 1440:
+                ep_profit_list.append(ep_profit)
+                total += ep_profit
+                ep_profit=0
+                steps=0
         
+    n_days = len(env._day_starts)
     gc.collect()
-    return total / num_episodes,ep_profit_list,state_reward_action_list
+    return total / n_days,ep_profit_list,state_reward_action_list
 
 
 def main():
@@ -68,9 +73,9 @@ def main():
     penal = 30
 
     # Input training data matrices including warm-up sliding indices blocks
-    path_training = os.path.normpath('C:/Document_UMONS/Thèse-Code/SI_side_repository/Data/Split_initial/Dataset_Train_2025_2026_Current_SI.csv')
-    path_validation = os.path.normpath('C:/Document_UMONS/Thèse-Code/SI_side_repository/Data/Split_initial/Dataset_Val_2025_2026_Current_SI.csv')
-    path_test = os.path.normpath('C:/Document_UMONS/Thèse-Code/SI_side_repository/Data/Split_initial/Dataset_Test_2025_2026_Current_SI.csv')
+    path_training = os.path.normpath('C:/Document_UMONS/Thèse-Code/SI_side_repository/Data/Split_Train_Val_Month_Test_End/Dataset_Train_2025_2026_Current_SI.csv')
+    path_validation = os.path.normpath('C:/Document_UMONS/Thèse-Code/SI_side_repository/Data/Split_Train_Val_Month_Test_End/Dataset_Val_2025_2026_Current_SI.csv')
+    path_test = os.path.normpath('C:/Document_UMONS/Thèse-Code/SI_side_repository/Data/Split_Train_Val_Month_Test_End/Dataset_Test_2025_2026_Current_SI.csv')
     path_merit_order = os.path.normpath('C:/Document_UMONS/Thèse-Code/SI_side_repository/Data/merit_parsed.pkl')
 
     print('Importing data + preprocessing (PyTorch Pipeline)...')
@@ -87,24 +92,30 @@ def main():
 
     gamma = 0.99**(1/15)
     tau = 5*1e-3
-    actor_lr = 1e-5
-    critic_lr = 1e-5
+    actor_lr = 1e-3
+    critic_lr = 1e-3
 
     actor_update_T = 4
     critic_update_T = 1
 
     layer_size=(500,500)
 
+    min_lr=1e-7
+    lr_factor=0.1
+    lr_patience=3
+    lr_threshold=0.5
+
     # TIMELINE TRACKING INTERVALS
     log_interval = 60*24*50 
     eval_interval = 60*24*100    
 
     # %% ------- Training setup variables -------
-    noise_stddev = 0.2
+    noise_stddev = 0.3
+    policy_noise = 0.3
     initial_collect_steps = batch_size * 20
     # %% ------- Print & Export Hyperparameters Summary -------
     timestamp = datetime.now().strftime("%Y%m%d_%H%M%S")
-    save_dir = "C:\\Document_UMONS\\Thèse-Code\\SI_side_repository\\Runs\\Minute\\" + Environment_type
+    save_dir = "C:\\Document_UMONS\\Thèse-Code\\SI_side_repository\\Runs\\Minute\\" + Environment_type +"\\multiday_ep"
     save_dir = os.path.join(save_dir, f'Run_TD3_PyTorch_min_{timestamp}_EARLY_STOP_S{seed}_TEST')
 
     if not os.path.exists(save_dir):
@@ -126,7 +137,7 @@ def main():
         f.write(f"  - Hidden layers (Actor)      : {layer_size}\n")
         f.write(f"  - Hidden layers (Critic)     : {layer_size}\n")
         f.write(f"  - Exploration Noise (Std)    : {noise_stddev}\n")
-        f.write(f"  - Policy Noise               : 0.2\n")
+        f.write(f"  - Policy Noise               : {policy_noise}\n")
         f.write(f"  - Noise Clip                 : 0.5\n")
         f.write(f"  - Update Actor Iterations    : {actor_update_T}\n")
         f.write(f"  - Update Critic Iterations   : {critic_update_T}\n")
@@ -135,9 +146,13 @@ def main():
         f.write(f"  - Battery Replacement Cost   : {battery_replacement_cost}\n")
         f.write(f"  - Penalty (Constraint)       : {penal}\n")
         f.write(f"  - Tuned_initial_exp          : {tuned_initial_exp}\n")
-        f.write(f"  - State                      : SoC + 6 calendar variables + window (size = 4) * (SI_prevbatteryaction, Price_final_QH, NRV_withoutIGCC_postbatteryaction) + 14 (number of minutes) * (SI_premodif, ACE, IGCC, NRV_new_postbaterryaction,Price_predictionbasedonQHvalues)\n")
-        f.write(f"  - State dims                 : 89 \n")
-        f.write(f"  - Ce qui change              : lr 10-5, batch_size 128, patience 10 & gamma**(1/15)")
+        f.write(f"  - State                      : SoC + 6 calendar variables + weekday (embedlayer) + window (size = 4) * (SI_prevbatteryaction, Price_final_QH, NRV_withoutIGCC_postbatteryaction) + 14 (number of minutes) * (SI_premodif, ACE, IGCC, NRV_new_postbaterryaction,Price_predictionbasedonQHvalues)\n")
+        f.write(f"  - State dims                 : 92 \n")
+        f.write(f"  - Min_lr                     : {min_lr}\n")
+        f.write(f"  - Lr_factor                  : {lr_factor}\n")
+        f.write(f"  - Lr_patience                : {lr_patience}\n")
+        f.write(f"  - Lr_threshold               : {lr_threshold}\n")
+        f.write(f"  - Ce qui change              : Noise 0.3 + Lr plateau + lr 1e-3")
         f.write(f"\n{'*'*40}\n")
 
     print(f"Dossier créé et hyperparamètres sauvés : {save_dir}")
@@ -145,18 +160,18 @@ def main():
     # %% -------Environments-------
     starting_time = time.time()
 
-    train_env = Environment(df_train,mean,std, merit_order_dict, battery_max_power,
+    train_env = Environment_train_val_multidays_ep(df_train,mean,std, merit_order_dict, battery_max_power,
                             1, nb_quarters_per_episode, EP_ratio, roundtrip_efficiency,
                             battery_replacement_cost, penalty=penal) 
 
-    validation_env = Environment(df_val,mean,std, merit_order_dict, battery_max_power,
+    validation_env = Environment_train_val_multidays_ep(df_val,mean,std, merit_order_dict, battery_max_power,
                                 1, nb_quarters_per_episode, EP_ratio, roundtrip_efficiency,
                                 battery_replacement_cost,penalty=0) 
-    num_training_episodes = num_epochs * train_env.n_days
-    num_val_episodes = validation_env.n_days
-
+    
+    num_training_episodes = num_epochs * train_env.n_episodes
+    num_val_episodes = validation_env.n_episodes
     # %% -------Instanciation de l'Agent PyTorch-------
-    input_dims = (89,)
+    input_dims = (92,)
     n_actions = 1
 
     agent = Agent(
@@ -172,11 +187,15 @@ def main():
             layer2_size=layer_size[1],
             batch_size=batch_size,
             exploration_noise=noise_stddev,
-            policy_noise=0.2,
+            policy_noise=policy_noise,
             noise_clip=0.5,
             update_actor_iter=actor_update_T,
             seed=seed,
-            filename=save_dir)
+            filename=save_dir,
+            min_lr=min_lr,
+            lr_factor=lr_factor,
+            lr_patience=lr_patience,
+            lr_threshold=lr_threshold)
 
 
     # %% -------Initial fill (Warm-up / Replay Buffer)-------
@@ -189,6 +208,8 @@ def main():
     avg_return_initial,_,_ = evaluate_agent(validation_env,agent)
     print(f"Average return (before training): {avg_return_initial:.2f} € / day")
     agent.save_models()
+    agent.actor_scheduler.step(avg_return_initial)
+    agent.critic_scheduler.step(avg_return_initial)
     # print(f"Merit hits/misfits : {validation_env.merit_hits/validation_env.merit_miss}")
 
 
@@ -209,6 +230,7 @@ def main():
     print("\n START TRAINING (PyTorch) ... \n")
     global_step = 0
 
+
     for ep in tqdm(range(num_training_episodes), desc="Training Episodes", unit="ep"):
 
         state = train_env.reset()
@@ -225,7 +247,7 @@ def main():
             
             # 2. Entraînement de l'agent (Mise à jour des réseaux Critic et Actor)
             if global_step % critic_update_T == 0:
-                agent.learn()
+                agent.learn()              
 
             state = next_state
             global_step += 1
@@ -263,6 +285,14 @@ def main():
                     
                 print("-" * 60)
 
+                lr_before = agent.actor.optimizer.param_groups[0]['lr']
+                agent.step_schedulers(actor_metric=avg_return, critic_metric=avg_return)
+                lr_after = agent.actor.optimizer.param_groups[0]['lr']
+                if lr_after < lr_before:
+                    print(f" -> LR réduit ({lr_before:.1e} -> {lr_after:.1e}) : rechargement du meilleur modèle")
+                    agent.load_models()
+                    
+
                 if wait_counter >= patience:
                     print(f"\n[!!!] EARLY STOPPING TRIGGERED [!!!]")
                     print(f"L'agent TD3 ne progresse plus. Arrêt à l'itération {global_step} pour éviter l'overfitting.")
@@ -296,11 +326,15 @@ def main():
         'Environment_Steps': (np.arange(len(average_train_rewards)) + 1) * log_interval,
         'Train_Reward_Eur_Jour': average_train_rewards
     })
-
+    df_summary = pd.DataFrame({
+        'Training time (h)': [nb_hours],
+        'Training time (s)': [td],
+    })
     excel_path = os.path.join(save_dir, "Historique_Entrainement_TD3.xlsx")
     with pd.ExcelWriter(excel_path, engine='xlsxwriter') as writer:
         df_val_stock.to_excel(writer, sheet_name='Validation_Reward', index=False)
         df_train_stock.to_excel(writer, sheet_name='Train_Reward', index=False)
+        df_summary.to_excel(writer, sheet_name='Summary', index=False)
 
     print(f"-> Données brutes sauvegardées avec succès dans : {excel_path}")
 
