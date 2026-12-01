@@ -12,15 +12,15 @@ import faulthandler, psutil
 
 proc = psutil.Process(os.getpid())
 Result_dir = r"C:\\Document_UMONS\\Thèse-Code\\SI_side_repository"
-Environment_dir = r"C:\\Document_UMONS\\Thèse-Code\\System_Imbalance\\System-Imbalance\\Quarter\\Environment_quarter_initial_weekday"
+Environment_dir = r"C:\\Document_UMONS\\Thèse-Code\\System_Imbalance\\System-Imbalance\\Quarter\\Environment_quarter_smoothed_moc"
 sys.path.append(Result_dir)
 sys.path.append(Environment_dir)
 faulthandler.enable(open(os.path.join(Result_dir, "crash.log"), "ab"))
 
 # --- IMPORTATION DU PIPELINE PYTORCH (Environnements & Prétraitement) ---
-from Environment_quarter_initial_weekday import Environment_train_val_multidays_ep, importdata, collect_data #type:ignore
+from Environment_quarter_smoothed_moc import Environment_train_val_multidays_ep, importdata, collect_data #type:ignore
 from TD3_torch import Agent, set_seed
-Environment_type = "Initial_Weekday"
+Environment_type = "Smoothed_MOC"
 
 
 # %% ------- Synchronized Manual Evaluation Loop Interface (PyTorch) -------
@@ -72,9 +72,9 @@ def main():
     penal = 30*15
 
     # Input training data matrices including warm-up sliding indices blocks
-    path_training = os.path.normpath('C:/Document_UMONS/Thèse-Code/SI_side_repository/Data/Split_Train_Val_Month_Test_End/Dataset_Train_2025_2026_Current_SI.csv')
-    path_validation = os.path.normpath('C:/Document_UMONS/Thèse-Code/SI_side_repository/Data/Split_Train_Val_Month_Test_End/Dataset_Val_2025_2026_Current_SI.csv')
-    path_test = os.path.normpath('C:/Document_UMONS/Thèse-Code/SI_side_repository/Data/Split_Train_Val_Month_Test_End/Dataset_Test_2025_2026_Current_SI.csv')
+    path_training = os.path.normpath('C:/Document_UMONS/Thèse-Code/SI_side_repository/Data/Split_Train_Val_Month_Test_End_Smoothed_MOC/Dataset_Train_2025_2026_Smoothed_MOC.csv')
+    path_validation = os.path.normpath('C:/Document_UMONS/Thèse-Code/SI_side_repository/Data/Split_Train_Val_Month_Test_End_Smoothed_MOC/Dataset_Val_2025_2026_Smoothed_MOC.csv')
+    path_test = os.path.normpath('C:/Document_UMONS/Thèse-Code/SI_side_repository/Data/Split_Train_Val_Month_Test_End_Smoothed_MOC/Dataset_Test_2025_2026_Smoothed_MOC.csv')
     path_merit_order = os.path.normpath('C:/Document_UMONS/Thèse-Code/SI_side_repository/Data/merit_parsed.pkl')
 
     print('Importing data + preprocessing (PyTorch Pipeline)...')
@@ -109,8 +109,8 @@ def main():
     eval_interval = 96*100    
 
     # %% ------- Training setup variables -------
-    noise_stddev = 0.2
-    policy_noise = 0.2
+    noise_stddev = 0.3
+    policy_noise = 0.3
     initial_collect_steps = batch_size * 20
     # %% ------- Print & Export Hyperparameters Summary -------
     timestamp = datetime.now().strftime("%Y%m%d_%H%M%S")
@@ -151,7 +151,7 @@ def main():
         f.write(f"  - Lr_factor                  : {lr_factor}\n")
         f.write(f"  - Lr_patience                : {lr_patience}\n")
         f.write(f"  - Lr_threshold               : {lr_threshold}\n")
-        f.write(f"  - Ce qui change              : Lr plateau + lr 1e-3 ")
+        f.write(f"  - Ce qui change              : Noise 0.3")
         f.write(f"\n{'*'*40}\n")
 
     print(f"Dossier créé et hyperparamètres sauvés : {save_dir}")

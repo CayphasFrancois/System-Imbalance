@@ -14,20 +14,20 @@ import faulthandler, psutil
 
 proc = psutil.Process(os.getpid())
 Result_dir = r"C:\\Document_UMONS\\Thèse-Code\\SI_side_repository"
-Environment_dir = r"C:\\Document_UMONS\\Thèse-Code\\System_Imbalance\\System-Imbalance\\Quarter\\Environment_quarter_initial_weekday"
+Environment_dir = r"C:\\Document_UMONS\\Thèse-Code\\System_Imbalance\\System-Imbalance\\Quarter\\Environment_quarter_smoothed_moc"
 sys.path.append(Environment_dir)
 faulthandler.enable(open(os.path.join(Result_dir, "crash.log"), "ab"))
 
 # --- IMPORTATION DU PIPELINE PYTORCH (Environnements & Prétraitement) ---
-from Environment_quarter_initial_weekday import Environment_test_1ep, importdata #type:ignore
+from Environment_quarter_smoothed_moc import Environment_test_1ep, importdata #type:ignore
 from TD3_training_multiday_ep import evaluate_agent
 from TD3_torch import Agent
 
 # %%=============================================================================
 # 1. TARGET DIRECTORIES
 # ==============================================================================
-DOSSIER_RUN = r"C:\Document_UMONS\Thèse-Code\SI_side_repository\Runs\Quarter\Initial_Weekday\multiday_ep\Run_TD3_PyTorch_quarter_20261126_095919_EARLY_STOP_S1_TEST"  #Fichier où est stocké le modèle sauvegardé 
-#DOSSIER_RUN = r"C:\Document_UMONS\Thèse-Code\SI_side_repository\Runs\Quarter\Initial_Weekday\dayly_ep\Run_TD3_PyTorch_quarter_20261126_084657_EARLY_STOP_S1_TEST"
+DOSSIER_RUN = r"C:\Document_UMONS\Thèse-Code\SI_side_repository\Runs\Quarter\Smoothed_MOC\multiday_ep\Run_TD3_PyTorch_quarter_20261201_113925_EARLY_STOP_S1_TEST"  #Fichier où est stocké le modèle sauvegardé 
+#DOSSIER_RUN = r"C:\Document_UMONS\Thèse-Code\SI_side_repository\Runs\Quarter\Smoothed_MOC\dayly_ep\Run_TD3_PyTorch_quarter_20261201_093424_EARLY_STOP_S1_TEST"
 TXT_PATH = os.path.join(DOSSIER_RUN, "hyperparameters.txt")
 
 # %% =============================================================================
@@ -54,9 +54,9 @@ EP_ratio = 1
 roundtrip_efficiency = 0.9
 battery_replacement_cost = 3e+5 * battery_max_power * EP_ratio
 
-path_training = os.path.normpath('C:/Document_UMONS/Thèse-Code/SI_side_repository/Data/Split_Train_Val_Month_Test_End/Dataset_Train_2025_2026_Current_SI.csv')
-path_validation = os.path.normpath('C:/Document_UMONS/Thèse-Code/SI_side_repository/Data/Split_Train_Val_Month_Test_End/Dataset_Val_2025_2026_Current_SI.csv')
-path_test = os.path.normpath('C:/Document_UMONS/Thèse-Code/SI_side_repository/Data/Split_Train_Val_Month_Test_End/Dataset_Test_2025_2026_Current_SI.csv')
+path_training = os.path.normpath('C:/Document_UMONS/Thèse-Code/SI_side_repository/Data/Split_Train_Val_Month_Test_End_Smoothed_MOC/Dataset_Train_2025_2026_Smoothed_MOC.csv')
+path_validation = os.path.normpath('C:/Document_UMONS/Thèse-Code/SI_side_repository/Data/Split_Train_Val_Month_Test_End_Smoothed_MOC/Dataset_Val_2025_2026_Smoothed_MOC.csv')
+path_test = os.path.normpath('C:/Document_UMONS/Thèse-Code/SI_side_repository/Data/Split_Train_Val_Month_Test_End_Smoothed_MOC/Dataset_Test_2025_2026_Smoothed_MOC.csv')
 path_merit_order = os.path.normpath('C:/Document_UMONS/Thèse-Code/SI_side_repository/Data/merit_parsed.pkl')
 # %% =============================================================================
 # 4. DATA IMPORT AND MIDNIGHT ANCHOR CONFIGURATIONS
@@ -392,21 +392,23 @@ print (f"Daily Mean of the last SoC value : ",float(np.mean(last_soc)))
 # plt.savefig(os.path.join(DOSSIER_RUN, "SI - SoC on Dataset (TD3) .png"), dpi=300)
 # plt.show()
 
-# #%% Graphique Price 
+#%% Graphique Price 
 
-# Price_data = env_eval.qh_prices
-# # Price_plot = np.concatenate ([Price_data[28*96:29*96], Price_data[41*96:42*96], Price_data[75*96:76*96]]).flatten()
-# Price_plot=Price_data
+Price_data = env_eval.qh_prices
+print(f"Mean Price : ", float(np.mean(Price_data))," €/MWh")
+print(f"Mean Absolute Price : ", float(np.mean(np.abs(Price_data)))," €/MWh")
+# Price_plot = np.concatenate ([Price_data[28*96:29*96], Price_data[41*96:42*96], Price_data[75*96:76*96]]).flatten()
+Price_plot=Price_data
 
-# fig_f, ax_f = plt.subplots(figsize=(12, 6))
-# ax_f.plot(range(len(Price_plot)), Price_plot, color='gold', linewidth=2.5)
-# ax_f.fill_between(range(len(Price_plot)), Price_plot, color='lightyellow', alpha=0.3)
-# ax_f.set_title("Price (TD3) ", fontsize=14, fontweight='bold')
-# ax_f.set_xlabel("1/4 hour"); ax_f.set_ylabel("Price"); ax_f.grid(True, linestyle='--', alpha=0.7)
-# plt.tight_layout()
-# plt.show()
-# fig_f.savefig(os.path.join(DOSSIER_RUN, "Price quarter hour (TD3) .png"), dpi=300)
-# plt.close(fig_f) 
+fig_f, ax_f = plt.subplots(figsize=(12, 6))
+ax_f.plot(range(len(Price_plot)), Price_plot, color='gold', linewidth=2.5)
+ax_f.fill_between(range(len(Price_plot)), Price_plot, color='lightyellow', alpha=0.3)
+ax_f.set_title("Price (TD3) ", fontsize=14, fontweight='bold')
+ax_f.set_xlabel("1/4 hour"); ax_f.set_ylabel("Price"); ax_f.grid(True, linestyle='--', alpha=0.7)
+plt.tight_layout()
+plt.show()
+fig_f.savefig(os.path.join(DOSSIER_RUN, "Price quarter hour (TD3) .png"), dpi=300)
+plt.close(fig_f) 
 
 
 # #%% Graphique SI/Price
