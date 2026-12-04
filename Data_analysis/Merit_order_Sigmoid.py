@@ -9,7 +9,7 @@ Environment_dir = r"C:\Document_UMONS\Thèse-Code\System_Imbalance\System-Imbala
 sys.path.append(Result_dir)
 sys.path.append(Environment_dir)
 
-from Environment_quarter_smoothed_moc import importdata
+from Environment_quarter_smoothed_moc import importdata #type:ignore
 
 
 class _SigmoidDerivative:
@@ -209,6 +209,6 @@ if __name__ == "__main__":
     )
     path_merit_order = os.path.normpath("C:/Document_UMONS/Thèse-Code/SI_side_repository/Data/merit_parsed.pkl")
     _, _, _, merit_cache, _, _ = importdata(path_training, path_validation, path_test, path_merit_order)
-    fig, sse = plot_smoothed_moc(merit_cache, "2025-03-20 14:07", nrv=120, steepness=6.0)
+    fig, sse = plot_smoothed_moc(merit_cache, "2025-03-05 00:00", steepness=6.0)
     print("SSE :", sse)
     plt.show()
