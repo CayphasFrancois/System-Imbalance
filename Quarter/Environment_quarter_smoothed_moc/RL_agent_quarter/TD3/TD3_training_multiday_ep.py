@@ -145,7 +145,7 @@ def main():
         f.write(f"  - Battery Replacement Cost   : {battery_replacement_cost}\n")
         f.write(f"  - Penalty (Constraint)       : {penal}\n")
         f.write(f"  - Tuned_initial_exp          : {tuned_initial_exp}\n")
-        f.write(f"  - State                      : SoC + 6 calendar variables + window (size = 4) * (SI_prevbatteryaction, Price_final_QH, NRV_withoutIGCC_postbatteryaction)\n")
+        f.write(f"  - State                      : SoC + 6 calendar variables + window (size = 4) * (SI_postbatteryaction, Price_final_QH, NRV_withoutIGCC_postbatteryaction)\n")
         f.write(f"  - State                      : 22 \n")
         f.write(f"  - Min_lr                     : {min_lr}\n")
         f.write(f"  - Lr_factor                  : {lr_factor}\n")

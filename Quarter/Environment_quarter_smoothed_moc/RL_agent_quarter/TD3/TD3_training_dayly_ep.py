@@ -40,7 +40,7 @@ def evaluate_agent(env,agent,num_episodes=None):
                                 .to(agent.actor.device)).cpu().numpy()[0]
                 state_pre=state.copy()
             state, r, action, done = env.step(a)
-            state_reward_action_list.append((state_pre,r,a,action))
+            state_reward_action_list.append((state,r,a,action))
             ep_profit += r
 
         total += ep_profit

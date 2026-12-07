@@ -61,10 +61,10 @@ def main():
     # %% -------Parameters + Data-------
     battery_max_power = 20  # MW
     EP_ratio = 1
-    delta_t = 1/60  # time control interval (h)
+    delta_t = 1/4  # time control interval (h)
     roundtrip_efficiency = 0.9
     battery_replacement_cost = 3e+5 * battery_max_power * EP_ratio
-    penal = 30
+    penal = 30*15
 
     # Input training data matrices including warm-up sliding indices blocks
     path_training = os.path.normpath('C:/Document_UMONS/Thèse-Code/SI_side_repository/Data/Split_Train_Val_Month_Test_End_Smoothed_MOC/Dataset_Train_2025_2026_Smoothed_MOC.csv')

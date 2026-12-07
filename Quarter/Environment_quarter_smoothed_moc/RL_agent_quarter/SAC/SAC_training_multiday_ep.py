@@ -66,10 +66,10 @@ def main():
     # %% -------Parameters + Data-------
     battery_max_power = 20  # MW
     EP_ratio = 1
-    delta_t = 1/60  # time control interval (h)
+    delta_t = 1/4  # time control interval (h)
     roundtrip_efficiency = 0.9
     battery_replacement_cost = 3e+5 * battery_max_power * EP_ratio
-    penal = 30
+    penal = 30*15
 
     # Input training data matrices including warm-up sliding indices blocks
     path_training = os.path.normpath('C:/Document_UMONS/Thèse-Code/SI_side_repository/Data/Split_Train_Val_Month_Test_End_Smoothed_MOC/Dataset_Train_2025_2026_Smoothed_MOC.csv')
@@ -91,8 +91,8 @@ def main():
 
     gamma = 0.99
     tau = 5*1e-3
-    actor_lr = 1e-3
-    critic_lr = 1e-3
+    actor_lr = 1e-4
+    critic_lr = 1e-4
 
     critic_update_T = 1
 
@@ -155,7 +155,7 @@ def main():
         f.write(f"  - Alpha LR                   : {alpha_lr}\n")
         f.write(f"  - Target Entropy             : {Target_entropy}\n")
         f.write(f"  - Reward Scale               : {reward_scale}\n")
-        f.write(f"  - Ce qui change              : ")
+        f.write(f"  - Ce qui change              : lr 1e-4")
         f.write(f"\n{'*'*40}\n")
 
     print(f"Dossier créé et hyperparamètres sauvés : {save_dir}")
