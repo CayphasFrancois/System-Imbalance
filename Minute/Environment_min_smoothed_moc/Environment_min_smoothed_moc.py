@@ -309,7 +309,7 @@ class _BaseEnvironment:
 
         cost = 0.0
         if fraction_of_max_power < 0:
-            cost = (1 / 15) * self._R * 5.24e-4 * (abs(fraction_of_max_power) / 4) ** 2.03
+            cost = (1 / 15) * self._R * 5.24e-4 * (abs(fraction_of_max_power) / (4*self._EP_ratio)) ** 2.03
 
         battery_charge_MW = fraction_of_max_power * self._max_power
         if battery_charge_MW > 0:
