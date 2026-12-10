@@ -36,7 +36,7 @@ def split_dataset(input_csv_path: str):
   train_df = remaining_df[rem_days <= 25].drop(
       columns=["_temp_datetime", "year_month"]
   )
-  val_df = remaining_df[rem_days >= 25].drop(
+  val_df = remaining_df[rem_days > 25].drop(
       columns=["_temp_datetime", "year_month"]
   )
 
