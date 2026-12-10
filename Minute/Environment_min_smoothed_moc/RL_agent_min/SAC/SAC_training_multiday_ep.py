@@ -91,8 +91,8 @@ def main():
 
     gamma = 0.99**(1/15)
     tau = 5*1e-3
-    actor_lr = 1e-3
-    critic_lr = 1e-3
+    actor_lr = 1e-4
+    critic_lr = 1e-4
 
     critic_update_T = 1
 
@@ -107,7 +107,7 @@ def main():
     init_temp = 0.2
     alpha_lr = 3e-4
     Target_entropy = None
-    reward_scale = 1.0
+    reward_scale = 0.01
 
     # TIMELINE TRACKING INTERVALS
     log_interval = 60*24*50 
@@ -117,7 +117,7 @@ def main():
     initial_collect_steps = batch_size * 20
     # %% ------- Print & Export Hyperparameters Summary -------
     timestamp = datetime.now().strftime("%Y%m%d_%H%M%S")
-    save_dir = "C:\\Document_UMONS\\Thèse-Code\\SI_side_repository\\Runs\\Minute\\" + Environment_type +"\\multiday_ep"
+    save_dir = "C:\\Document_UMONS\\Thèse-Code\\SI_side_repository\\Runs\\Minute\\" + Environment_type +"\\multiday_ep\\SAC"
     save_dir = os.path.join(save_dir, f'Run_SAC_PyTorch_min_{timestamp}_EARLY_STOP_S{seed}_TEST')
 
     if not os.path.exists(save_dir):
@@ -155,7 +155,7 @@ def main():
         f.write(f"  - Alpha LR                   : {alpha_lr}\n")
         f.write(f"  - Target Entropy             : {Target_entropy}\n")
         f.write(f"  - Reward Scale               : {reward_scale}\n")
-        f.write(f"  - Ce qui change              : ")
+        f.write(f"  - Ce qui change              : reward scale 0.01, lr 1e-4")
         f.write(f"\n{'*'*40}\n")
 
     print(f"Dossier créé et hyperparamètres sauvés : {save_dir}")
