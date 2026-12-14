@@ -142,8 +142,8 @@ def main():
         f.write(f"  - Roundtrip Efficiency       : {roundtrip_efficiency}\n")
         f.write(f"  - Battery Replacement Cost   : {battery_replacement_cost}\n")
         f.write(f"  - Penalty (Constraint)       : {penal}\n")
-        f.write(f"  - State                      : SoC + 6 calendar variables + window (size = 4) * (SI_postbatteryaction, Price_final_QH, NRV_withoutIGCC_postbatteryaction)\n")
-        f.write(f"  - State                      : 22 \n")
+        f.write(f"  - State                      : SoC + 6 calendar variables + weekday (embedlayer) + window (size = 4) * (SI_postbatteryaction, Price_final_QH, NRV_withoutIGCC_postbatteryaction) + 14 (number of minutes) * (SI_premodif, SI intégré,Price_predictionbasedonQHvalues, NRV_new_postbaterryaction,NRV_new_postbaterryaction intégré)\n")
+        f.write(f"  - State                      : 92 \n")
         f.write(f"  - Min_lr                     : {min_lr}\n")
         f.write(f"  - Lr_factor                  : {lr_factor}\n")
         f.write(f"  - Lr_patience                : {lr_patience}\n")
@@ -167,7 +167,7 @@ def main():
     num_val_episodes = validation_env.n_episodes
 
     # %% -------Instanciation de l'Agent PyTorch-------
-    input_dims = (22,)
+    input_dims = (92,)
     n_actions = 1
 
     agent = Agent(
