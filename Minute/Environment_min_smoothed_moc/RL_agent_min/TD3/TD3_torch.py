@@ -2,6 +2,7 @@ import torch as T
 import torch.nn as nn
 import torch.nn.functional as F
 import torch.optim as optim
+from torchrl.data import LazyTensorStorage, PrioritizedReplayBuffer
 import numpy as np
 import os as os
 os.environ["PANDAPOWER_NUMBA"] = "False"
@@ -25,37 +26,78 @@ def _state_dim(input_dims):
     return int(sum(input_dims)) if isinstance(input_dims, (list, tuple)) else int(input_dims)
 
 
-class ReplayBuffer(object):
-    def __init__(self, max_size, input_shape, n_actions):
+# class ReplayBuffer(object):
+#     def __init__(self, max_size, input_shape, n_actions):
+#         self.mem_size = max_size
+#         self.mem_cntr = 0
+#         self.state_memory = np.zeros((self.mem_size, *input_shape), dtype=np.float32)
+#         self.new_state_memory = np.zeros((self.mem_size, *input_shape), dtype=np.float32)
+#         self.action_memory = np.zeros((self.mem_size, n_actions), dtype=np.float32)
+#         self.reward_memory = np.zeros(self.mem_size, dtype=np.float32)
+#         self.terminal_memory = np.zeros(self.mem_size, dtype=np.uint8)
+
+#     def store_transition(self, state, action, reward, state_, done):
+#         index = self.mem_cntr % self.mem_size
+#         self.state_memory[index] = state
+#         self.action_memory[index] = action
+#         self.reward_memory[index] = reward
+#         self.new_state_memory[index] = state_
+#         self.terminal_memory[index] = 1 - done
+#         self.mem_cntr += 1
+
+#     def sample_buffer(self, batch_size):
+#         max_mem = min(self.mem_cntr, self.mem_size)
+#         batch = np.random.randint(0, max_mem, batch_size)
+
+#         states = self.state_memory[batch]
+#         new_states = self.new_state_memory[batch]
+#         rewards = self.reward_memory[batch]
+#         actions = self.action_memory[batch]
+#         terminal = self.terminal_memory[batch]
+
+#         return states, actions, rewards, new_states, terminal
+class TorchRLPERBuffer:
+    def __init__(self, max_size, input_shape, n_actions, alpha=0.6, beta=0.4, eps=1e-6):
         self.mem_size = max_size
         self.mem_cntr = 0
-        self.state_memory = np.zeros((self.mem_size, *input_shape), dtype=np.float32)
-        self.new_state_memory = np.zeros((self.mem_size, *input_shape), dtype=np.float32)
-        self.action_memory = np.zeros((self.mem_size, n_actions), dtype=np.float32)
-        self.reward_memory = np.zeros(self.mem_size, dtype=np.float32)
-        self.terminal_memory = np.zeros(self.mem_size, dtype=np.uint8)
-
+        self.input_shape = input_shape
+        self.n_actions = n_actions
+        self.buffer = PrioritizedReplayBuffer(
+            alpha=alpha,
+            beta=beta,
+            eps=eps,
+            storage=LazyTensorStorage(max_size),
+        )
     def store_transition(self, state, action, reward, state_, done):
-        index = self.mem_cntr % self.mem_size
-        self.state_memory[index] = state
-        self.action_memory[index] = action
-        self.reward_memory[index] = reward
-        self.new_state_memory[index] = state_
-        self.terminal_memory[index] = 1 - done
-        self.mem_cntr += 1
-
+            transition = {
+                "state": T.as_tensor(state, dtype=T.float32),
+                "action": T.as_tensor(action, dtype=T.float32).view(-1),
+                "reward": T.as_tensor([reward], dtype=T.float32),
+                "new_state": T.as_tensor(state_, dtype=T.float32),
+                # Même convention que ton code : 1 - done
+                "non_terminal": T.as_tensor([1.0 - float(done)], dtype=T.float32),
+            }
+            self.buffer.add(transition)
+            self.mem_cntr += 1
     def sample_buffer(self, batch_size):
-        max_mem = min(self.mem_cntr, self.mem_size)
-        batch = np.random.randint(0, max_mem, batch_size)
-
-        states = self.state_memory[batch]
-        new_states = self.new_state_memory[batch]
-        rewards = self.reward_memory[batch]
-        actions = self.action_memory[batch]
-        terminal = self.terminal_memory[batch]
-
-        return states, actions, rewards, new_states, terminal
-
+        batch, info = self.buffer.sample(batch_size, return_info=True)
+        indices = info["index"]
+        weights = info.get("priority_weight", info.get("_weight"))
+        if weights is None:
+            raise KeyError(f"Poids PER introuvables, clés disponibles : {list(info.keys())}")
+        weights = T.as_tensor(weights, dtype=T.float32)
+        return (
+            batch["state"],
+            batch["action"],
+            batch["reward"],
+            batch["new_state"],
+            batch["non_terminal"],
+            indices,
+            weights,
+        )
+    def update_priorities(self, indices, td_errors):
+        priorities = T.as_tensor(td_errors, dtype=T.float32).abs().detach().cpu()
+        self.buffer.update_priority(index=indices, priority=priorities)
 
 class CriticNetwork(nn.Module):  # objectif du critic : estimer Q
     def __init__(self, beta, input_dims, fc1_dims, fc2_dims, n_actions, name,
@@ -230,14 +272,14 @@ class Agent(object):
                  max_size=1000000, layer1_size=400, layer2_size=300, batch_size=64,
                  exploration_noise=0.1, policy_noise=0.2, noise_clip=0.5,
                  update_actor_iter=2, learn_step_cntr=0, seed=42, filename='_',
-                 embed_dim=3,min_lr=1e-7,lr_factor=0.5,lr_patience=5,lr_threshold=1e-4 ):
+                 embed_dim=3,min_lr=1e-7,lr_factor=0.5,lr_patience=5,lr_threshold=1e-4,per_beta0=0.4,total_steps=None ):
 
         self.gamma = gamma
         self.tau = tau
         # Le buffer stocke l'état brut (avec l'indice du weekday, 1 valeur) :
         # taille brute = input_dims - embed_dim + 1
         raw_state_dim = _state_dim(input_dims) - embed_dim + 1
-        self.memory = ReplayBuffer(max_size, (raw_state_dim,), n_actions)
+        self.memory = TorchRLPERBuffer(max_size, (raw_state_dim,), n_actions)
         self.batch_size = batch_size
         self.policy_noise = policy_noise
         self.noise_clip = noise_clip
@@ -247,6 +289,8 @@ class Agent(object):
         self.seed = seed
         self.filename = filename
         self.embed_dim = embed_dim
+        self.per_beta0 = per_beta0
+        self.total_steps = total_steps
 
         self.min_lr = min_lr
         self.lr_factor = lr_factor
@@ -325,29 +369,38 @@ class Agent(object):
         self.target_actor.eval()
         self.target_critic.eval()
 
-        state, action, reward, new_state, done = self.memory.sample_buffer(self.batch_size)
-        reward = T.tensor(reward, dtype=T.float).to(self.critic.device).view(-1, 1)
-        done = T.tensor(done, dtype=T.float).to(self.critic.device).view(-1, 1)  # contient 1 - done
-        new_state = T.as_tensor(new_state, dtype=T.float).to(self.critic.device)
-        action = T.tensor(action, dtype=T.float).to(self.critic.device)
-        state = T.as_tensor(state, dtype=T.float).to(self.critic.device)
+        if self.total_steps:
+            frac = min(1.0, self.learn_step_cntr / self.total_steps)
+            self.memory.buffer.sampler.beta = self.per_beta0 + (1.0 - self.per_beta0) * frac 
+
+        state, action, reward, new_state, non_terminal, indices, weights = self.memory.sample_buffer(self.batch_size)
+        
+        device = self.critic.device
+        state = state.to(device)
+        action = action.to(device)
+        reward = reward.to(device).view(-1, 1)
+        new_state = new_state.to(device)
+        non_terminal = non_terminal.to(device).view(-1, 1)
+        weights_t = weights.to(device).view(-1, 1)
 
         with T.no_grad():
             target_actions = self.target_actor.forward(new_state)
-            xsi = T.randn_like(target_actions) * self.policy_noise
-            xsi = T.clamp(xsi, -self.noise_clip, self.noise_clip)
+            xsi = T.clamp(T.randn_like(target_actions) * self.policy_noise, -self.noise_clip, self.noise_clip)
             target_actions = T.clamp(target_actions + xsi, -1, 1)
 
             q1_, q2_ = self.target_critic.forward(new_state, target_actions)
             critic_value_ = T.min(q1_, q2_)
-            target = reward + self.gamma * critic_value_ * done
+            target = reward + self.gamma * critic_value_ * non_terminal
 
         q1, q2 = self.critic.forward(state, action)
 
         self.critic.optimizer.zero_grad()
-        critic_loss = F.mse_loss(q1, target) + F.mse_loss(q2, target)
+        critic_loss = (weights_t * (q1 - target) ** 2).mean() + (weights_t * (q2 - target) ** 2).mean()
         critic_loss.backward()
         self.critic.optimizer.step()
+
+        td_error = 0.5 * ((target - q1).detach().abs() + (target - q2).detach().abs()).squeeze(1)
+        self.memory.update_priorities(indices, td_error)
 
         self.learn_step_cntr += 1
         if self.learn_step_cntr % self.update_actor_iter == 0:
