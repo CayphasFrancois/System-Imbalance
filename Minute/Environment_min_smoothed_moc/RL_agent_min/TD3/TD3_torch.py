@@ -371,7 +371,7 @@ class Agent(object):
 
         if self.total_steps:
             frac = min(1.0, self.learn_step_cntr / self.total_steps)
-            self.memory.buffer.sampler.beta = self.per_beta0 + (1.0 - self.per_beta0) * frac 
+            self.memory.buffer.sampler.beta = self.per_beta0 + (1.0 - self.per_beta0) * frac #type:ignore
 
         state, action, reward, new_state, non_terminal, indices, weights = self.memory.sample_buffer(self.batch_size)
         
