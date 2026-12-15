@@ -26,8 +26,8 @@ from TD3_torch import Agent
 # %%=============================================================================
 # 1. TARGET DIRECTORIES
 # ==============================================================================
-#DOSSIER_RUN = r"C:\Document_UMONS\Thèse-Code\SI_side_repository\Runs\Minute\Smoothed_MOC\multiday_ep\TD3\Run_TD3_PyTorch_min_20261125_075412_EARLY_STOP_S1_TEST"  #Fichier où est stocké le modèle sauvegardé 
-DOSSIER_RUN = r"C:\Document_UMONS\Thèse-Code\SI_side_repository\Runs\Minute\Smoothed_MOC\dayly_ep\TD3\Run_TD3_PyTorch_quarter_20261201_090346_EARLY_STOP_S1_TEST"
+DOSSIER_RUN = r"C:\Document_UMONS\Thèse-Code\SI_side_repository\Runs\Minute\Smoothed_MOC\multiday_ep\TD3\Run_TD3_PyTorch_min_20261213_111126_EARLY_STOP_S1_TEST"  #Fichier où est stocké le modèle sauvegardé 
+#DOSSIER_RUN = r"C:\Document_UMONS\Thèse-Code\SI_side_repository\Runs\Minute\Smoothed_MOC\dayly_ep\TD3\Run_TD3_PyTorch_quarter_20261201_090346_EARLY_STOP_S1_TEST"
 TXT_PATH = os.path.join(DOSSIER_RUN, "hyperparameters.txt")
 
 # %% =============================================================================
@@ -277,7 +277,22 @@ plt.close(fig_f)
 
 # plt.savefig(os.path.join(DOSSIER_RUN, "SI - Action on Dataset (TD3) .png"), dpi=300)
 # plt.show()
+#%% Graphique Action
 
+Action_data = np.asarray([item[3] for item in state_reward_action])
+Action_plot = (Action_data)
+n = (len(Action_data) // 15) * 15
+block_mean = Action_data[:n].reshape(-1, 15, *Action_data.shape[1:]).mean(axis=1)
+
+fig_f, ax_f = plt.subplots(figsize=(12, 6))
+ax_f.plot(range(len(block_mean)), block_mean, color='crimson', linewidth=2.5)
+ax_f.fill_between(range(len(block_mean)), block_mean, color='lightcoral', alpha=0.3)
+ax_f.set_title("Action (TD3) ", fontsize=14, fontweight='bold')
+ax_f.set_xlabel("Steps"); ax_f.set_ylabel("a"); ax_f.grid(True, linestyle='--', alpha=0.7)
+plt.tight_layout()
+plt.show()
+fig_f.savefig(os.path.join(DOSSIER_RUN, "Action (TD3) .png"), dpi=300)
+plt.close(fig_f) 
 #%% Graphique SoC 
 
 SoC_data = [item[0][0] for item in state_reward_action]

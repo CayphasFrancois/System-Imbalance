@@ -313,7 +313,22 @@ for i in range (env_eval.n_days):
     last_soc.append(SoC_plot[-1])
 print (f"Daily Mean of the last SoC value : ",float(np.mean(last_soc)))
 
+#%% Graphique Action
 
+Action_data = np.asarray([item[3] for item in state_reward_action])
+Action_plot = (Action_data)
+n = (len(Action_data) // 15) * 15
+block_mean = Action_data[:n].reshape(-1, 15, *Action_data.shape[1:]).mean(axis=1)
+
+fig_f, ax_f = plt.subplots(figsize=(12, 6))
+ax_f.plot(range(len(block_mean)), block_mean, color='crimson', linewidth=2.5)
+ax_f.fill_between(range(len(block_mean)), block_mean, color='lightcoral', alpha=0.3)
+ax_f.set_title("Action (TD3) ", fontsize=14, fontweight='bold')
+ax_f.set_xlabel("Steps"); ax_f.set_ylabel("a"); ax_f.grid(True, linestyle='--', alpha=0.7)
+plt.tight_layout()
+plt.show()
+fig_f.savefig(os.path.join(DOSSIER_RUN, "Action (TD3) .png"), dpi=300)
+plt.close(fig_f)
 
 # # %% Graphiqe SoC/Action
 
