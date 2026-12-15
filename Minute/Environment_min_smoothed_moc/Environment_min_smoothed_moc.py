@@ -432,13 +432,13 @@ def importdata(path_training, path_validation, path_test, path_merit):
 def collect_data(environment, agent, steps, initial):
     total_reward = 0
     unfeas_action = []
-    x = 16 * 20
+    x = int(np.floor(steps/20)*20)
     state = environment.reset()
 
     if initial == 0:
-        for _ in range(int(x / 16)):
+        for _ in range(int(x / 20)):
             arbitrary_actions = np.random.uniform(-1, 1, 20)
-            for i in range(16):
+            for i in range(20):
                 sample = np.array([arbitrary_actions[i]], dtype=np.float32)
                 next_state, reward, _, done = environment.step(sample)
                 agent.remember(state, sample, reward, next_state, done)
